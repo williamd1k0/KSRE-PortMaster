@@ -1,0 +1,27 @@
+{
+  "version": 4,
+  "name": "ksre.zip",
+  "items": [
+    "Katawa Shoujo Re-Engineered.sh",
+    "ksre"
+  ],
+  "items_opt": [],
+  "attr": {
+    "title": "Katawa Shoujo: Re-Engineered",
+    "porter": ["Jonathan Maldonado"],
+    "desc": "Experimental PortMaster adaptation of KSRE for the R36S using the Ren'Py 8.3.4 runtime.",
+    "desc_md": null,
+    "inst": "Copy the contents of the official KSRE game folder into ports/ksre/game. Game assets are not included.",
+    "inst_md": null,
+    "genres": ["visual novel"],
+    "image": null,
+    "rtr": false,
+    "exp": true,
+    "runtime": ["renpy_8.3.4.squashfs"],
+    "store": [],
+    "availability": "free",
+    "reqs": [],
+    "arch": [],
+    "min_glibc": ""
+  }
+}

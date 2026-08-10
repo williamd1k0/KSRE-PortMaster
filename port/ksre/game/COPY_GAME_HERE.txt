@@ -1,0 +1,2 @@
+Copy the contents of the official Katawa Shoujo: Re-Engineered "game" folder here.
+Do not delete the included portmaster .rpy files or the portmaster-packages folder.

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gameList>
+  <game>
+    <path>./Katawa Shoujo Re-Engineered.sh</path>
+    <name>Katawa Shoujo: Re-Engineered</name>
+    <desc>Experimental PortMaster adaptation of KSRE.</desc>
+    <developer>Fleeting Heartbeat Studios</developer>
+    <publisher>Fleeting Heartbeat Studios</publisher>
+    <genre>Visual Novel</genre>
+    <players>1</players>
+  </game>
+</gameList>
