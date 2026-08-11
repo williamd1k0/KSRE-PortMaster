@@ -57,6 +57,6 @@ If it fails, check `roms/ports/ksre/log.txt` and `traceback.txt`.
 - **Katawa Shoujo: Re-Engineered:** Fleeting Heartbeat Studios
 - **Katawa Shoujo:** Four Leaf Studios
 - **PortMaster:** PortsMaster project
-- **Port:** Jonathan Maldonado
+- **Port:** SilverPsycho
 
 The KSRE icon shown above comes from the upstream KSRE project and is included unmodified. Game code and assets retain their original licenses.
