@@ -3,6 +3,9 @@ port/ksre/game/*
 !port/ksre/game/000_portmaster_early.rpy
 !port/ksre/game/001_portmaster_display.rpy
 !port/ksre/game/002_portmaster_compat.rpy
+!port/ksre/game/003_portmaster_performance.rpy
+!port/ksre/game/004_portmaster_video.rpy
+!port/ksre/game/005_portmaster_mpv.rpy
 !port/ksre/game/COPY_GAME_HERE.txt
 !port/ksre/game/portmaster-packages/
 !port/ksre/game/portmaster-packages/**
@@ -10,7 +13,22 @@ port/ksre/game/*
 # Runtime files
 port/ksre/renpy/
 port/ksre/log.txt
+port/ksre/mpv-video.log
+port/ksre/video-diagnostics.txt
+port/ksre/traceback.txt
+port/ksre/errors.txt
 port/ksre/conf/*
 !port/ksre/conf/.gitkeep
 **/__pycache__/
+*.py[cod]
 *.rpyc
+
+# Generated delivery packages and local configuration
+/outputs/
+/dist/
+*.rar
+*.zip
+.env
+.env.*
+!.env.example
+.pytest_cache/

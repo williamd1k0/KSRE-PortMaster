@@ -1,0 +1,44 @@
+KSRE PortMaster 1.5.0-beta - Videos automaticos
+============================================
+
+INSTALAR O ACTUALIZAR
+1. Extrae el contenido del paquete de instalacion en roms/ports. Combina
+   carpetas y reemplaza archivos del port.
+2. Si tu firmware usa ports_scripts para los lanzadores, copia tambien los
+   dos archivos .sh del paquete a esa carpeta.
+3. Abre el juego. Antes de la intro y el menu, se preparan TODOS los videos
+   pendientes en una sola pantalla en ingles: Preparing videos, porcentaje,
+   barra y nombre del archivo. Puede tardar varios minutos.
+4. Las siguientes aperturas reutilizan los videos listos. No aparece una
+   pantalla de conversion antes de cada cinematica. Si interrumpes el proceso,
+   en el proximo arranque solo se procesan los pendientes.
+
+REQUISITO PARA CONVERSION AUTOMATICA
+Necesita FFmpeg instalado en el firmware con los codificadores libx264 y AAC.
+KSRE Video Check comprueba MPV y FFmpeg sin instalar paquetes.
+Si falta FFmpeg o falla la conversion, el port conserva los videos existentes.
+Alternativa: ejecuta ksre/tools/prepare_videos_mpv.cmd en Windows con Python 3.
+Si falta FFmpeg en Windows: py -m pip install imageio-ffmpeg
+
+PANTALLA
+El perfil v3 crea archivos de 640x480 a 24 FPS para la R36S, evitando depender
+solo de la ampliacion del reproductor DRM. Los videos 4:3 llenan la pantalla;
+los 16:9 usan todo el ancho (640x360), con barras arriba y abajo. No se deforman.
+Los bordes negros que ya formen parte de la imagen original no se recortan.
+Las copias de perfiles anteriores se regeneran al arrancar desde el original
+si existe, o desde el archivo disponible. Los creditos siguen usando Ren'Py.
+
+ARCHIVOS Y DIAGNOSTICO
+Las copias y sus perfiles quedan en game/video-mpv. Conserva game/video-original
+si existe y los archivos RPA originales para obtener la mejor calidad.
+Si hay problemas, conserva ksre/log.txt, ksre/mpv-video.log, traceback.txt y
+ksre/video-diagnostics.txt antes de volver a abrir el juego.
+
+Para desactivar la conversion automatica, configura en el lanzador:
+    export PM_AUTO_PREPARE_VIDEOS="0"
+Para utilizar el reproductor interno:
+    export PM_VIDEO_BACKEND="renpy"
+
+La reproduccion continua de 1.3.2 fue confirmada por el usuario en R36S.
+El cuadro nativo y el lote de arranque de 1.5.0 se probaron en PC y el usuario
+reporto un buen resultado en R36S. Falta probar todas las rutas y otros firmwares.

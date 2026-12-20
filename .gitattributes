@@ -2,3 +2,6 @@
 *.gptk text eol=lf
 *.rpy text eol=lf
 *.py text eol=lf
+
+# Exact upstream snapshots are used to generate patches, including their spacing.
+contributions/ks/upstream-* whitespace=-blank-at-eol

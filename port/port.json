@@ -3,15 +3,16 @@
   "name": "ksre.zip",
   "items": [
     "Katawa Shoujo Re-Engineered.sh",
+    "KSRE Video Check.sh",
     "ksre"
   ],
   "items_opt": [],
   "attr": {
     "title": "Katawa Shoujo: Re-Engineered",
     "porter": ["Jonathan Maldonado"],
-    "desc": "Experimental PortMaster adaptation of KSRE for the R36S using the Ren'Py 8.3.4 runtime.",
+    "desc": "Experimental KSRE adaptation for R36S using Ren'Py 8.3.4, with MPV cutscenes and an internal playback fallback.",
     "desc_md": null,
-    "inst": "Copy the contents of the official KSRE game folder into ports/ksre/game. Game assets are not included.",
+    "inst": "Copy the official KSRE game folder into ports/ksre/game. MPV movies are prepared together on startup if firmware FFmpeg provides libx264/AAC; an optional PC preparer is included. Game assets are not included.",
     "inst_md": null,
     "genres": ["visual novel"],
     "image": null,
@@ -21,7 +22,7 @@
     "store": [],
     "availability": "free",
     "reqs": [],
-    "arch": [],
+    "arch": ["aarch64"],
     "min_glibc": ""
   }
 }

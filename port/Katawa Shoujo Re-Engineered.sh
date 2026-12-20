@@ -16,7 +16,14 @@ source "$controlfolder/control.txt"
 [ -f "${controlfolder}/mod_${CFW_NAME}.txt" ] && source "${controlfolder}/mod_${CFW_NAME}.txt"
 get_controls
 
+# Capture the firmware's libraries before the Ren'Py runtime/GL bridge alters them.
+export PM_PLAYER_LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
+export PM_PLAYER_LD_PRELOAD="${LD_PRELOAD:-}"
+export PM_VIDEO_BACKEND="${PM_VIDEO_BACKEND:-auto}"
+export PM_AUTO_PREPARE_VIDEOS="${PM_AUTO_PREPARE_VIDEOS:-1}"
+
 GAMEDIR="/$directory/ports/ksre"
+export PM_PORT_DIR="$GAMEDIR"
 CONFDIR="$GAMEDIR/conf"
 runtime="renpy_8.3.4"
 renpydir="$GAMEDIR/renpy"
@@ -29,7 +36,7 @@ cd "$GAMEDIR" || exit 1
 : > "$GAMEDIR/log.txt"
 exec > >(tee "$GAMEDIR/log.txt") 2>&1
 
-echo "[KSRE PortMaster] Version: 1.0.1-beta"
+echo "[KSRE PortMaster] Version: 1.5.0-beta"
 echo "[KSRE PortMaster] Runtime: $runtime"
 echo "[KSRE PortMaster] Game: $gamefiles"
 
@@ -62,17 +69,56 @@ $ESUDO mount --bind "$gamefiles" "$renpydir/game" || {
 
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 export PYTHONHOME="$renpydir"
+export PYTHONUNBUFFERED=1
+export PYTHONFAULTHANDLER=1
 export PYTHONPATH="$gamefiles/portmaster-packages:$gamefiles/python-packages:$gamefiles${PYTHONPATH:+:$PYTHONPATH}"
 export RENPY_DISABLE_JOYSTICK=1
-export PM_SCREEN_WIDTH=640
-export PM_SCREEN_HEIGHT=480
+export RENPY_USE_DRAWABLE_RESOLUTION=1
+export RENPY_DRAWABLE_RESOLUTION_TEXT=1
+export RENPY_SOUND_BUFSIZE="${RENPY_SOUND_BUFSIZE:-4096}"
+export PM_PERFORMANCE_PROFILE="${PM_PERFORMANCE_PROFILE:-1}"
+export PM_SCREEN_WIDTH="${DISPLAY_WIDTH:-640}"
+export PM_SCREEN_HEIGHT="${DISPLAY_HEIGHT:-480}"
+export PM_VIDEO_FPS="${PM_VIDEO_FPS:-12}"
 unset RENPY_LESS_MEMORY
+
+echo "[KSRE PortMaster] Display: ${PM_SCREEN_WIDTH}x${PM_SCREEN_HEIGHT}"
+echo "[KSRE PortMaster] Performance profile: $PM_PERFORMANCE_PROFILE"
+echo "[KSRE PortMaster] Audio buffer: $RENPY_SOUND_BUFSIZE"
+echo "[KSRE PortMaster] Video redraw: ${PM_VIDEO_FPS} FPS with frame dropping"
+echo "[KSRE PortMaster] Video backend: $PM_VIDEO_BACKEND (MPV when available)"
+echo "[KSRE PortMaster] Automatic video preparation: $PM_AUTO_PREPARE_VIDEOS"
+if [ -d "$gamefiles/video-mpv" ]; then
+  echo "[KSRE PortMaster] MPV cache: video-mpv/ (each movie is checked before playback)"
+fi
+
+if [ -f "$gamefiles/video/.portmaster-video-profile-v5.json" ]; then
+  echo "[KSRE PortMaster] Video profile: R36S safe v5"
+elif [ -f "$gamefiles/video/.portmaster-video-profile-v4.json" ]; then
+  echo "[KSRE PortMaster] WARNING: old 256x144/15 FPS video profile detected."
+  echo "[KSRE PortMaster] Run ksre/tools/prepare_videos.cmd again for stable playback."
+elif [ -f "$gamefiles/video/.portmaster-video-profile-v3.json" ]; then
+  echo "[KSRE PortMaster] WARNING: old 320x180/15 FPS video profile detected."
+  echo "[KSRE PortMaster] Run ksre/tools/prepare_videos.cmd again for stable playback."
+elif [ -f "$gamefiles/video/.portmaster-video-profile-v2.json" ]; then
+  echo "[KSRE PortMaster] WARNING: old 480x270/20 FPS video profile detected."
+  echo "[KSRE PortMaster] Run ksre/tools/prepare_videos.cmd again for stable playback."
+elif [ -f "$gamefiles/video/.portmaster-video-profile-v1.json" ]; then
+  echo "[KSRE PortMaster] WARNING: old 640x360/30 FPS video profile detected."
+  echo "[KSRE PortMaster] Run ksre/tools/prepare_videos.cmd again for stable playback."
+else
+  echo "[KSRE PortMaster] WARNING: original 1080p VP9 videos may not play on RK3326."
+  echo "[KSRE PortMaster] Run ksre/tools/prepare_videos.cmd on a Windows PC."
+fi
 
 if [ -f "${controlfolder}/libgl_${CFW_NAME}.txt" ]; then
   source "${controlfolder}/libgl_${CFW_NAME}.txt"
 else
   source "${controlfolder}/libgl_default.txt"
 fi
+
+echo "[KSRE PortMaster] Renderer request: ${RENPY_RENDERER:-auto}"
+echo "[KSRE PortMaster] GL bridge: LIBGL_FB=${LIBGL_FB:-unset} LIBGL_ES=${LIBGL_ES:-unset}"
 
 cleanup() {
   if [[ "${PM_CAN_MOUNT:-Y}" != "N" ]]; then
@@ -87,4 +133,10 @@ trap cleanup EXIT
 # NOT be forwarded to startRENPY because it treats its first argument as a base directory.
 $GPTOKEYB "$renpydir/lib/py3-linux-aarch64/startRENPY" -c "$GAMEDIR/ksre.gptk" &
 pm_platform_helper "$renpydir/lib/py3-linux-aarch64/startRENPY"
-"$PORTEXEC"
+if "$PORTEXEC"; then
+  game_status=0
+else
+  game_status=$?
+fi
+echo "[KSRE PortMaster] Ren'Py exit status: $game_status"
+exit "$game_status"

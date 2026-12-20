@@ -6,6 +6,8 @@
 
 Experimental PortMaster adaptation of **Katawa Shoujo: Re-Engineered** for the R36S and similar Linux handhelds.
 
+Current version: **1.5.0-beta** — MPV video playback, one-time startup video preparation and R36S performance improvements.
+
 This repository contains only the files needed for the port. **The game itself is not included.**
 
 ## Current status
@@ -17,6 +19,12 @@ This repository contains only the files needed for the port. **The game itself i
 - Offline replacement for Discord Rich Presence (`pypresence`).
 - 1920×1080 game layout scaled to a 640×480 physical display instead of opening a Full HD framebuffer.
 - Workaround for the `ImageDissolve` / `Expected an image, but got a general displayable` crash seen on the handheld runtime.
+- R36S performance profile: 30 FPS cap, 192 MB image cache, smaller prediction window and reduced continuous redraws.
+- Lightweight versions of the most expensive cosmetic effects (crowds, rain, snow, petals, dandelions, fireworks, steam and noise).
+- PC-side video preparer that converts the official 1920x1080 VP9 movies to a 224x126, 12 FPS MPEG-4/YUV420P safe profile for the RK3326.
+- Movie-displayable workaround for the ARM runtime's black fullscreen path, with audio-clock frame dropping and decoded-frame diagnostics in `log.txt`.
+- Experimental MPV cutscenes using the firmware's installed player, with explicit screen/audio release and restoration. Standalone intros use MPV when available; ending-credit Movie sprites keep the internal player.
+- Larger audio buffer to reduce crackling or drop-outs during asset loads.
 - Saves kept inside the port folder.
 - Launcher argument bug from 1.0.0 fixed: PortMaster controller arguments are no longer forwarded to `startRENPY` as a game directory.
 
@@ -30,15 +38,53 @@ This repository contains only the files needed for the port. **The game itself i
 ## Installation
 
 1. Install or update PortMaster on the handheld.
-2. Copy the contents of `port/` to your `roms/ports/` folder.
+2. Copy the contents of `port/` to your `roms/ports/` folder. If your firmware uses `ports_scripts` for launchers, also copy the `.sh` launchers there.
 3. Copy the contents of the official KSRE `game` folder into:
 
    `roms/ports/ksre/game/`
 
-4. Keep the included `000_portmaster_early.rpy`, `001_portmaster_display.rpy`, `002_portmaster_compat.rpy` and `portmaster-packages` folder.
-5. Launch **Katawa Shoujo Re-Engineered** from Ports.
+4. Launch the game. With firmware FFmpeg (libx264/AAC), all missing/outdated videos are prepared together before the splash/menu. An English “Preparing videos” screen shows overall percentage, a bar and the current file. This first setup can take several minutes. Later launches reuse the cache and playback opens no preparation dialogs. If FFmpeg is unavailable, the screen offers continuing with existing files; the optional PC tool `ksre/tools/prepare_videos_mpv.cmd` also prepares the batch. Keep `tools` installed alongside the game folder.
+
+5. Keep the included `000_portmaster_early.rpy` through `005_portmaster_mpv.rpy`, `tools` and `portmaster-packages` folders.
+6. Select **Katawa Shoujo Re-Engineered** from Ports.
 
 If it fails, check `roms/ports/ksre/log.txt` and `traceback.txt`.
+
+## Video compatibility
+
+### MPV route (1.5.0-beta)
+
+Version **1.3.2-beta** fixes the startup crash `cannot unpack non-iterable SWDraw object` after the opening video. The adapter now completes Ren'Py's interface startup before releasing its display. This prevents the main menu from trying to initialize an already-created renderer a second time. The regression was reproduced on desktop Ren'Py 8.3.4 with the startup benchmark disabled, matching the port's performance profile.
+
+Version **1.5.0-beta** prepares the entire batch once at startup, before the splash screen and menu. It checks source/profile/size metadata, converts only pending files, and resumes remaining work after interruption. Cached launches do not open the setup screen. Ordinary movie playback never starts a conversion or loading dialog. The setup UI is English, uses explicit dynamic text expressions (also with Ren'Py substitutions disabled), and has independent styles to avoid inherited game-menu buttons.
+
+Profile v3 encodes to a canvas matching the physical display: **640x480 at 24 FPS on R36S**, H.264 Baseline/AAC. Source content is fitted inside that canvas with square pixels; a 16:9 source occupies 640x360 with top/bottom bars, and 4:3 fills 640x480. This avoids depending on older direct-DRM builds to upscale a smaller encoded frame. No stretching is applied, and black borders baked into the original content remain. Existing v1/v2 caches are regenerated automatically from original backups/archives when available. The decoding cost of the larger canvas still requires device performance validation.
+
+FFmpeg must already supply libx264/AAC. No packages are installed. Missing dependencies or conversion failure show a completion/error message and allow continuing with existing files. Cancellation retains completed clips and the original sources. MPV sidecars and metadata are stored in `game/video-mpv`. The PC batch tool uses the same profile and cache. Set `PM_AUTO_PREPARE_VIDEOS=0` to disable startup preparation or `PM_FFMPEG_BIN` to select an installed encoder. H.264/AAC sidecars are exclusively for MPV, not the internal Ren'Py decoder.
+
+At each ordinary `renpy.movie_cutscene` call, the port detects the installed `mpv`, releases Ren'Py's SDL video/ALSA resources, plays the movie externally, then rebuilds the Ren'Py display and audio. MPV controls A/V synchronization. Physical controller buttons skip after an initial release, so the button that triggered a cutscene does not immediately dismiss it. System volume is not changed; movie mixer volume/mute is passed to MPV.
+
+The adapter detects modern `gpu` and older `opengl` DRM outputs and can fall back to MPV's `drm` output. Version 1.3.1 also checks compiled GPU contexts: some R36S builds provide `vo=gpu` but reject `gpu-context=drm`. Hardware decoding is disabled initially to avoid assuming unavailable Rockchip drivers. If MPV is missing or playback fails, the internal Movie path is used. Both story cutscenes and the cinema gallery use MPV (the gallery's silent music is paused and resumed). Looped cutscenes, explicit delays, calls requiring audible simultaneous music, and Movie sprites/ending credits still use Ren'Py. Looping background audio is resumed after MPV; one-shot effects are stopped during the handoff.
+
+The firmware must already provide MPV. No binaries are bundled and this package does not install or modify firmware. Run **KSRE Video Check** from Ports to generate `ksre/video-diagnostics.txt` if it is missing or fails. `ksre/log.txt` records the selected path, progress, EOF/skip/failure, native Python fault traces when available, and the runtime exit status. `ksre/mpv-video.log` contains MPV's output plus flushed handoff/restoration stages from Ren'Py, so an abrupt shutdown can be distinguished from a normal movie end. `PM_VIDEO_BACKEND=renpy` in the launcher disables the new route. `PM_MPV_BIN` can point to a custom installed MPV executable.
+
+Validation covers conversion, IPC/error handling and repeated renderer/audio reconstruction on desktop Ren'Py 8.3.4. Working playback and the updated setup were reported on R36S. A full playthrough, every route and wider firmware compatibility remain unverified. See [research notes](docs/video-research.md) for the implementations inspected and known limits.
+
+### Internal fallback
+
+The current official KSRE movies are 1920x1080 at 30 FPS using VP9 and Opus. They are valid Ren'Py formats, but decoding Full HD VP9 in software is too expensive for the R36S RK3326; two files also use 10-bit VP9 Profile 2. The usual symptom is a black, frozen or skipped movie while the rest of the game works.
+
+`prepare_videos.cmd` automatically finds loose movies or extracts them from `videos.rpa`. It writes 224x126, 12 FPS, MPEG-4 Part 2/YUV420P overrides to `game/video/`. Ren'Py gives those loose files priority over the originals in the archive, so `videos.rpa` is not changed. Loose original movies are backed up to `game/video-original/`.
+
+The included `004_portmaster_video.rpy` routes cutscenes through a visible `Movie` displayable, since that path has produced images on the R36S while Ren'Py's legacy fullscreen path can remain black. It redraws at 12 FPS and enables real-time frame dropping. Ren'Py 8.3.4 has a five-second decoder-lag cutoff, which is a possible explanation for partial playback; it has not been measured on the affected console. The reduced profile lowers the per-second pixel count by 39% relative to 256x144/15 FPS; this is not a measured CPU speedup. The launcher log reports the first decoded frame and whether decoded surfaces later stop arriving.
+
+For unusually slow RK3326 units, `prepare_videos_emergency.cmd` rebuilds the same movies at 192x108 and 12 FPS. Run the normal preparer first; use the emergency version only if a cutscene still stops before its audio.
+
+The preparer requires Python 3 and FFmpeg on the PC. If FFmpeg is not installed system-wide, install the self-contained Python package and run the preparer again:
+
+`py -m pip install imageio-ffmpeg`
+
+Allow roughly 300 MB of free space while preparing the videos. The first conversion may take several minutes depending on the PC. If you used any profile from port 1.2.1 through 1.2.5, run `prepare_videos.cmd` once more; the tool automatically rebuilds it from the original archive or backup. Later runs detect the completed profile and exit immediately; pass `--force` to `prepare_videos.py` only when a rebuild is needed.
 
 ## Controls
 
@@ -46,11 +92,21 @@ If it fails, check `roms/ports/ksre/log.txt` and `traceback.txt`.
 |---|---|
 | A | Confirm |
 | B | Back |
+| Start | Game menu |
+| Select | Previous dialogue / rollback |
 | X | Skip / Ctrl |
 | Y | Hide interface |
 | D-Pad / Left Stick | Navigate |
 | Right Stick | Mouse cursor |
 | L1 / R1 | Page Up / Page Down |
+
+## Development and packaging
+
+Run `py -3 -m unittest discover -s tests -v`. The conversion tests require FFmpeg with libx264/AAC; on Windows `py -m pip install imageio-ffmpeg` provides a compatible executable. The desktop Ren'Py 8.3.4 harness in `tests/runtime_probe.rpy` exercises startup and renderer/audio restoration with simulated MPV.
+
+On Windows with Git Bash and WinRAR installed, run `py -3 scripts/build_deliveries.py <output-directory>` to create and verify clean source, KSRE installation and normal-KS contribution RARs. Use a new output directory; existing archive names are not overwritten. Game assets, runtimes, videos, saves, logs and generated Python/Ren'Py caches are excluded from the source delivery. Keep generated output outside the repository or inside the ignored `outputs` directory.
+
+The separate normal-KS video and control adaptation is tracked in [upstream pull request #3](https://github.com/tapj379/Katawa-Shoujo-Portmaster/pull/3). Its source snapshots and packaging instructions are in [contributions/ks](contributions/ks/README.md).
 
 ## Credits
 
