@@ -1,4 +1,4 @@
-# MPV is an alternative for standalone cutscenes; Movie sprites/credits keep
+# MPV and FFplay are alternatives for standalone cutscenes; Movie sprites/credits keep
 # the existing Ren'Py route. All device operations run on the main thread.
 # Independent styles avoid KSRE's menu-button images, positions and translations.
 style pm_setup_text is default:
@@ -80,7 +80,7 @@ init 999 python:
 
     _pm_builtin_cutscene = renpy.movie_cutscene
     _pm_mpv_mode = _pm_mpv_os.environ.get("PM_VIDEO_BACKEND", "auto")
-    _pm_mpv_player = _pm_mpv.find_player(_pm_mpv_os.environ)
+    _pm_mpv_player, _pm_ffplay_player = _pm_mpv.find_players(_pm_mpv_os.environ, _pm_mpv_mode)
     _pm_mpv_env = _pm_mpv.player_environment(_pm_mpv_os.environ)
     _pm_mpv_outputs = None
     _pm_auto_preparer = _pm_prepare_module.AutoPreparer(
@@ -90,7 +90,7 @@ init 999 python:
 
     def _pm_mpv_log(message):
         _pm_video_log(message)
-        # Include the parent process in the same file as MPV. Closing each
+        # Include the parent process in the same log as the external players. Closing each
         # write preserves the last completed stage if SDL/GL crashes natively.
         try:
             with open(_pm_log_path, "a", encoding="utf-8") as _pm_log:
@@ -101,7 +101,7 @@ init 999 python:
     def _pm_prepare_startup():
         # Called by _start_store before the splash screen/menu, once per process.
         # Replays/new games never add a second preparation screen.
-        if (renpy.session.get("pm_video_setup_started") or not _pm_mpv_player
+        if (renpy.session.get("pm_video_setup_started") or not (_pm_mpv_player or _pm_ffplay_player)
                 or _pm_mpv_mode == "renpy"
                 or _pm_mpv_os.environ.get("PM_AUTO_PREPARE_VIDEOS", "1") == "0"):
             return
@@ -137,19 +137,20 @@ init 999 python:
         # to zero. It is safe to suspend that silent track during the handoff.
         _pm_music_silent = (_pm_audio_module.get_channel("music").context.secondary_volume <= 0)
         # Preserve calls that require audible simultaneous music or custom timing.
-        if (_pm_mpv_mode == "renpy" or not _pm_mpv_player or not isinstance(filename, str)
+        if (_pm_mpv_mode == "renpy" or not (_pm_mpv_player or _pm_ffplay_player) or not isinstance(filename, str)
                 or delay is not None or loops != 0 or (not stop_music and not _pm_music_silent)):
-            _pm_video_log("Ren'Py fallback for %s (MPV unavailable or unsupported call)" % filename)
+            _pm_video_log("Ren'Py fallback for %s (external player unavailable or unsupported call)" % filename)
             return _pm_builtin_cutscene(filename, delay, loops, stop_music)
 
-        try:
-            _pm_mpv_log("adapter 1.5.0 starting %s -> %s" % (filename, _pm_path))
-            if _pm_mpv_outputs is None:
-                _pm_mpv_outputs = _pm_mpv.output_modes(_pm_mpv_player, _pm_mpv_env, _pm_mpv_log)
+        if not _pm_path:
+            _pm_mpv_log("no loose movie available; using Ren'Py archive playback")
+            return _pm_builtin_cutscene(filename, delay, loops, stop_music)
+
+        if _pm_mpv_player and _pm_mpv_outputs is None:
+            _pm_mpv_outputs = _pm_mpv.output_modes(_pm_mpv_player, _pm_mpv_env, _pm_mpv_log)
             if not _pm_mpv_outputs:
-                raise RuntimeError("MPV has no supported DRM video output")
-        except Exception as _pm_exc:
-            _pm_mpv_log("MPV preflight failed: %s" % _pm_exc)
+                _pm_mpv_log("MPV has no supported DRM video output")
+        if not _pm_mpv_outputs and not _pm_ffplay_player:
             return _pm_builtin_cutscene(filename, delay, loops, stop_music)
 
         # KSRE's splash movie can precede the first interaction because the
@@ -162,13 +163,9 @@ init 999 python:
             _pm_mpv_log("handoff: completing initial Ren'Py interface startup")
             _pm_interface.start()
 
-        if not _pm_path:
-            _pm_mpv_log("no loose movie available; using Ren'Py archive playback")
-            return _pm_builtin_cutscene(filename, delay, loops, stop_music)
-
         # Keep SDL joystick initialized while releasing the video subsystem.
         # GPTOKEYB still watches the live Ren'Py PID. Read physical buttons here
-        # because MPV's DRM output has no window to receive keyboard events.
+        # during external playback.
         _pm_joysticks = []
         _pm_background_input = _pm_mpv_os.environ.get("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS")
         _pm_mpv_os.environ["SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS"] = "1"
@@ -180,7 +177,7 @@ init 999 python:
                 _pm_joy.init()
                 _pm_joysticks.append(_pm_joy)
         except Exception as _pm_exc:
-            _pm_mpv_log("MPV controller setup: %s" % _pm_exc)
+            _pm_mpv_log("External player controller setup: %s" % _pm_exc)
 
         _pm_input = {"released": False, "start": _pm_mpv_time.monotonic()}
         def _pm_poll_skip():
@@ -222,12 +219,12 @@ init 999 python:
             _pm_display_closed = True
             _pm_mpv_log("handoff: closing SDL video")
             _pm_mpv_pygame.display.quit()
-            _pm_mpv_log("handoff: starting MPV")
-            _pm_result = _pm_mpv.play(
-                _pm_mpv_player, _pm_path, _pm_mpv_outputs, _pm_mpv_env,
+            _pm_mpv_log("handoff: starting external player")
+            _pm_result = _pm_mpv.play_external(
+                _pm_mpv_player, _pm_ffplay_player, _pm_path, _pm_mpv_outputs, _pm_mpv_env,
                 _pm_volume, _pm_poll_skip, _pm_mpv_log, _pm_log_path)
         except Exception as _pm_exc:
-            _pm_mpv_log("MPV failed: %s\n%s" % (_pm_exc, _pm_mpv_traceback.format_exc()))
+            _pm_mpv_log("External playback failed: %s\n%s" % (_pm_exc, _pm_mpv_traceback.format_exc()))
         finally:
             # Restoration errors must surface instead of continuing with a
             # broken GL context. They will be recorded in Ren'Py's traceback.
@@ -266,12 +263,13 @@ init 999 python:
                     _pm_mpv_os.environ.pop("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", None)
                 else:
                     _pm_mpv_os.environ["SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS"] = _pm_background_input
-            _pm_mpv_log("returned to Ren'Py after MPV")
+            _pm_mpv_log("returned to Ren'Py after external playback")
 
         if _pm_result is None:
-            _pm_mpv_log("MPV failed; retrying cutscene with Ren'Py")
+            _pm_mpv_log("External playback failed; retrying cutscene with Ren'Py")
             return _pm_builtin_cutscene(filename, delay, loops, stop_music)
         return _pm_result
 
     renpy.movie_cutscene = _pm_mpv_cutscene
-    _pm_video_log("backend=%s mpv=%s" % (_pm_mpv_mode, _pm_mpv_player or "not found"))
+    _pm_video_log("backend=%s mpv=%s ffplay=%s" % (
+        _pm_mpv_mode, _pm_mpv_player or "not found", _pm_ffplay_player or "not found"))

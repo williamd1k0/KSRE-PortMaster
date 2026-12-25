@@ -24,7 +24,16 @@ if [ -n "$player" ] && [ -x "$player" ]; then
   timeout 5 "$player" --no-config --opengl-backend=help
   timeout 5 "$player" --no-config --ao=help
 else
-  echo 'MPV NOT FOUND: the game will use the RenPy fallback.'
+  echo 'MPV NOT FOUND.'
+fi
+ffplayer="${PM_FFPLAY_BIN:-$(command -v ffplay 2>/dev/null)}"
+if [ -n "$ffplayer" ] && [ -x "$ffplayer" ]; then
+  echo "FFPLAY=$ffplayer"
+  echo "PM_FFPLAY_DISPLAY=${PM_FFPLAY_DISPLAY:-unset}"
+  timeout 5 "$ffplayer" -version
+  timeout 5 "$ffplayer" -hide_banner -decoders 2>&1 | grep -E ' h264 | aac | mpeg4 '
+else
+  echo 'FFPLAY NOT FOUND.'
 fi
 encoder="${PM_FFMPEG_BIN:-$(command -v ffmpeg 2>/dev/null)}"
 if [ -n "$encoder" ] && [ -x "$encoder" ]; then

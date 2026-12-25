@@ -1,4 +1,4 @@
-"""External MPV cutscenes. No Ren'Py imports: process/IPC code is testable on PC."""
+"""External MPV and FFplay cutscenes. No Ren'Py imports required."""
 import json
 import os
 import re
@@ -12,7 +12,7 @@ from pathlib import Path
 
 def player_environment(environ):
     env = dict(environ)
-    # startRENPY adds its own Python/SDL/GL libraries. A system MPV must use
+    # startRENPY adds its own Python/SDL/GL libraries. System players must use
     # the environment captured by the launcher BEFORE mounting the runtime.
     for name in ("PYTHONHOME", "PYTHONPATH", "LD_LIBRARY_PATH", "LD_PRELOAD"):
         env.pop(name, None)
@@ -23,18 +23,25 @@ def player_environment(environ):
     return env
 
 
-def find_player(environ):
-    explicit = environ.get("PM_MPV_BIN")
+def find_player(environ, name="mpv"):
+    explicit = environ.get("PM_" + name.upper() + "_BIN")
     if explicit:
         return explicit if os.path.isfile(explicit) and os.access(explicit, os.X_OK) else None
-    for candidate in ("/usr/bin/mpv", "/usr/local/bin/mpv", shutil.which("mpv")):
+    for candidate in ("/usr/bin/" + name, "/usr/local/bin/" + name,
+                      shutil.which(name, path=environ.get("PATH"))):
         if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
     return None
 
 
+def find_players(environ, mode):
+    mpv = find_player(environ) if mode in ("auto", "mpv") else None
+    ffplay = find_player(environ, "ffplay") if mode in ("auto", "ffplay") else None
+    return mpv, ffplay
+
+
 def find_movie(game_directory, filename):
-    """Use separate MPV assets first, then existing loose MKVs. No URLs/tags."""
+    """Both players prefer the prepared MP4, then loose MKV. No URLs/tags."""
     if not isinstance(filename, str) or "\\" in filename or "<" in filename:
         return None
     relative = Path(filename)
@@ -225,4 +232,113 @@ def play(player, movie, modes, env, volume, poll_skip, log, log_file):
                 # Don't replay the beginning through every VO after a mid-movie failure.
                 if state.video and state.position is not None and state.position > 2:
                     break
+    return None
+
+
+class FFplayStatus:
+    """Parse FFplay's carriage-return status lines without writing each tick to SD."""
+    # A numeric A-V or M-V delta requires a video clock. M-A is audio only.
+    clock = re.compile(rb"(-?\d+\.\d+)\s+[AM]-V:\s*(-?\d+\.\d+)\s+fd=\s*(\d+)")
+    duration_line = re.compile(rb"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)")
+
+    def __init__(self):
+        self.buffer = b""
+        self.position = None
+        self.duration = None
+        self.dropped = 0
+        self.next_report = 0
+
+    def feed(self, chunk, log):
+        lines = (self.buffer + chunk).replace(b"\r", b"\n").split(b"\n")
+        self.buffer = lines.pop()[-4096:]
+        for line in lines:
+            match = self.clock.search(line)
+            if match:
+                self.position = float(match[1])
+                self.dropped = int(match[3])
+                if self.position >= self.next_report:
+                    log("FFplay active at %.2fs, clock delta %.3fs, dropped=%d" %
+                        (self.position, float(match[2]), self.dropped))
+                    self.next_report = self.position + 15
+            elif line.strip() and b"fd=" not in line and b"\x1b[2K" not in line:
+                # Suppress container tags, keeping stream details and errors.
+                if line.strip().startswith((b"Metadata:", b"major_brand", b"minor_version",
+                                            b"compatible_brands", b"encoder ", b"handler_name")):
+                    continue
+                duration = self.duration_line.search(line)
+                if duration:
+                    self.duration = sum(float(v) * factor for v, factor in
+                                        zip(duration.groups(), (3600, 60, 1)))
+                log("FFplay: " + line[:512].decode("utf-8", "replace").strip())
+
+    def outcome(self, returncode):
+        # Even an unreadable file may yield exit 0. Require actual video.
+        if returncode != 0 or self.position is None:
+            return None
+        # FFplay also exits cleanly on Escape/q from the controller mapper.
+        return self.duration is not None and self.position + 0.5 < self.duration
+
+
+def play_ffplay(player, movie, env, volume, poll_skip, log):
+    """Return the same skip/EOF/failure result as play(), without MPV IPC."""
+    env = dict(env)
+    display = env.get("PM_FFPLAY_DISPLAY")
+    if display:
+        env["DISPLAY"] = display
+    elif not env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY"):
+        env["DISPLAY"] = ":0.0"
+    args = [player, "-hide_banner", "-fs", "-autoexit", "-sync", "audio",
+            "-framedrop", "-stats", "-volume", str(max(0, min(100, round(volume)))), movie]
+    log("FFplay opening %s (DISPLAY=%s SDL_VIDEODRIVER=%s)" %
+        (movie, env.get("DISPLAY"), env.get("SDL_VIDEODRIVER")))
+    state = FFplayStatus()
+    last_progress = time.monotonic()
+    process = subprocess.Popen(args, env=env, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    try:
+        # Never wait for a full line while the controller needs polling.
+        fd = process.stdout.fileno()
+        os.set_blocking(fd, False)
+        while True:
+            exited = process.poll() is not None
+            try:
+                chunk = os.read(fd, 65536)
+            except BlockingIOError:
+                chunk = b""
+            if chunk:
+                previous = state.position
+                state.feed(chunk, log)
+                if previous != state.position:
+                    last_progress = time.monotonic()
+                if exited:
+                    continue  # Drain the final status before deciding the outcome.
+            if exited:
+                state.feed(b"\n", log)
+                return state.outcome(process.returncode)
+            if poll_skip():
+                log("FFplay skipped by controller")
+                return True
+            limit = 15 if state.position is None else 30
+            if time.monotonic() - last_progress > limit:
+                log("FFplay video clock did not advance for %ds" % limit)
+                return None
+            time.sleep(0.02)
+    finally:
+        stop_process(process)
+        process.stdout.close()
+        log("FFplay stopped: exit=%s position=%s duration=%s dropped=%d" %
+            (process.returncode, state.position, state.duration, state.dropped))
+
+
+def play_external(mpv, ffplay, movie, modes, env, volume, poll_skip, log, log_file):
+    """Try available players during a single Ren'Py display/audio handoff."""
+    if mpv and modes:
+        try:
+            result = play(mpv, movie, modes, env, volume, poll_skip, log, log_file)
+            if result is not None:
+                return result
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            log("MPV failed: %s" % exc)
+    if ffplay:
+        return play_ffplay(ffplay, movie, env, volume, poll_skip, log)
     return None

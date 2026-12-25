@@ -19,8 +19,9 @@ get_controls
 # Capture the firmware's libraries before the Ren'Py runtime/GL bridge alters them.
 export PM_PLAYER_LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
 export PM_PLAYER_LD_PRELOAD="${LD_PRELOAD:-}"
+# auto tries MPV, FFplay, then internal playback. Force with mpv, ffplay or renpy.
 export PM_VIDEO_BACKEND="${PM_VIDEO_BACKEND:-auto}"
-export PM_AUTO_PREPARE_VIDEOS="${PM_AUTO_PREPARE_VIDEOS:-1}"
+export PM_AUTO_PREPARE_VIDEOS="${PM_AUTO_PREPARE_VIDEOS:-0}"
 
 GAMEDIR="/$directory/ports/ksre"
 export PM_PORT_DIR="$GAMEDIR"
@@ -85,15 +86,15 @@ unset RENPY_LESS_MEMORY
 echo "[KSRE PortMaster] Display: ${PM_SCREEN_WIDTH}x${PM_SCREEN_HEIGHT}"
 echo "[KSRE PortMaster] Performance profile: $PM_PERFORMANCE_PROFILE"
 echo "[KSRE PortMaster] Audio buffer: $RENPY_SOUND_BUFSIZE"
-echo "[KSRE PortMaster] Video redraw: ${PM_VIDEO_FPS} FPS with frame dropping"
-echo "[KSRE PortMaster] Video backend: $PM_VIDEO_BACKEND (MPV when available)"
+echo "[KSRE PortMaster] Internal video redraw: ${PM_VIDEO_FPS} FPS with frame dropping"
+echo "[KSRE PortMaster] Video backend: $PM_VIDEO_BACKEND (auto: MPV, FFplay, RenPy)"
 echo "[KSRE PortMaster] Automatic video preparation: $PM_AUTO_PREPARE_VIDEOS"
 if [ -d "$gamefiles/video-mpv" ]; then
-  echo "[KSRE PortMaster] MPV cache: video-mpv/ (each movie is checked before playback)"
+  echo "[KSRE PortMaster] External video cache: video-mpv/ (each movie is checked before playback)"
 fi
 
 if [ -f "$gamefiles/video/.portmaster-video-profile-v5.json" ]; then
-  echo "[KSRE PortMaster] Video profile: R36S safe v5"
+  echo "[KSRE PortMaster] Internal video profile: R36S safe v5"
 elif [ -f "$gamefiles/video/.portmaster-video-profile-v4.json" ]; then
   echo "[KSRE PortMaster] WARNING: old 256x144/15 FPS video profile detected."
   echo "[KSRE PortMaster] Run ksre/tools/prepare_videos.cmd again for stable playback."

@@ -15,7 +15,7 @@ INSTALAR O ACTUALIZAR
 
 REQUISITO PARA CONVERSION AUTOMATICA
 Necesita FFmpeg instalado en el firmware con los codificadores libx264 y AAC.
-KSRE Video Check comprueba MPV y FFmpeg sin instalar paquetes.
+KSRE Video Check comprueba MPV, FFplay y FFmpeg sin instalar paquetes.
 Si falta FFmpeg o falla la conversion, el port conserva los videos existentes.
 Alternativa: ejecuta ksre/tools/prepare_videos_mpv.cmd en Windows con Python 3.
 Si falta FFmpeg en Windows: py -m pip install imageio-ffmpeg
@@ -36,6 +36,9 @@ ksre/video-diagnostics.txt antes de volver a abrir el juego.
 
 Para desactivar la conversion automatica, configura en el lanzador:
     export PM_AUTO_PREPARE_VIDEOS="0"
+En modo automatico se prueba MPV, luego FFplay y finalmente Ren'Py.
+Para seleccionar FFplay con los mismos videos de game/video-mpv:
+    export PM_VIDEO_BACKEND="ffplay"
 Para utilizar el reproductor interno:
     export PM_VIDEO_BACKEND="renpy"
 

@@ -6,7 +6,7 @@
 
 Experimental PortMaster adaptation of **Katawa Shoujo: Re-Engineered** for the R36S and similar Linux handhelds.
 
-Current version: **1.5.0-beta** — MPV video playback, one-time startup video preparation and R36S performance improvements.
+Current version: **1.5.0-beta** — MPV and FFplay video playback, one-time startup video preparation and R36S performance improvements.
 
 This repository contains only the files needed for the port. **The game itself is not included.**
 
@@ -23,7 +23,7 @@ This repository contains only the files needed for the port. **The game itself i
 - Lightweight versions of the most expensive cosmetic effects (crowds, rain, snow, petals, dandelions, fireworks, steam and noise).
 - PC-side video preparer that converts the official 1920x1080 VP9 movies to a 224x126, 12 FPS MPEG-4/YUV420P safe profile for the RK3326.
 - Movie-displayable workaround for the ARM runtime's black fullscreen path, with audio-clock frame dropping and decoded-frame diagnostics in `log.txt`.
-- Experimental MPV cutscenes using the firmware's installed player, with explicit screen/audio release and restoration. Standalone intros use MPV when available; ending-credit Movie sprites keep the internal player.
+- Standalone cutscenes use installed MPV or FFplay. Ren'Py handles ending credits and fallback playback.
 - Larger audio buffer to reduce crackling or drop-outs during asset loads.
 - Saves kept inside the port folder.
 - Launcher argument bug from 1.0.0 fixed: PortMaster controller arguments are no longer forwarded to `startRENPY` as a game directory.
@@ -52,7 +52,17 @@ If it fails, check `roms/ports/ksre/log.txt` and `traceback.txt`.
 
 ## Video compatibility
 
-### MPV route (1.5.0-beta)
+### External playback with MPV and FFplay
+
+The default `PM_VIDEO_BACKEND=auto` tries MPV, then FFplay, then Ren'Py. Set `PM_VIDEO_BACKEND` in the launcher to `ffplay` or `mpv` to choose one external player with Ren'Py fallback, or `renpy` to keep all playback internal. Both external players use the same prepared videos in `game/video-mpv/` and can also play loose files in `game/video/`. Keep the low-resolution MKVs for internal playback.
+
+The port looks for executables in `/usr/bin`, `/usr/local/bin` and `PATH`. Use `PM_FFPLAY_BIN` or `PM_MPV_BIN` for a custom executable path. FFplay inherits the session display. When neither X11 nor Wayland is set, only the FFplay child defaults to `DISPLAY=:0.0`. Set `PM_FFPLAY_DISPLAY` to override it.
+
+FFplay runs fullscreen with audio synchronization, frame dropping and automatic exit. The adapter reads the video clock and dropped-frame count from `-stats`. It stops the player if the video clock never starts within 15 seconds or stalls for 30 seconds. A clean early exit after video starts is treated as a skip. An incompatible stats format can trigger fallback.
+
+To prepare clips on Linux, run `python3 port/ksre/tools/prepare_videos_mpv.py port/ksre/game` from the repository root and copy the resulting `video-mpv/` directory including JSON files. On Windows use `prepare_videos_mpv.cmd`. Both tools work for FFplay too.
+
+### Startup and playback details
 
 Version **1.3.2-beta** fixes the startup crash `cannot unpack non-iterable SWDraw object` after the opening video. The adapter now completes Ren'Py's interface startup before releasing its display. This prevents the main menu from trying to initialize an already-created renderer a second time. The regression was reproduced on desktop Ren'Py 8.3.4 with the startup benchmark disabled, matching the port's performance profile.
 
@@ -60,13 +70,13 @@ Version **1.5.0-beta** prepares the entire batch once at startup, before the spl
 
 Profile v3 encodes to a canvas matching the physical display: **640x480 at 24 FPS on R36S**, H.264 Baseline/AAC. Source content is fitted inside that canvas with square pixels; a 16:9 source occupies 640x360 with top/bottom bars, and 4:3 fills 640x480. This avoids depending on older direct-DRM builds to upscale a smaller encoded frame. No stretching is applied, and black borders baked into the original content remain. Existing v1/v2 caches are regenerated automatically from original backups/archives when available. The decoding cost of the larger canvas still requires device performance validation.
 
-FFmpeg must already supply libx264/AAC. No packages are installed. Missing dependencies or conversion failure show a completion/error message and allow continuing with existing files. Cancellation retains completed clips and the original sources. MPV sidecars and metadata are stored in `game/video-mpv`. The PC batch tool uses the same profile and cache. Set `PM_AUTO_PREPARE_VIDEOS=0` to disable startup preparation or `PM_FFMPEG_BIN` to select an installed encoder. H.264/AAC sidecars are exclusively for MPV, not the internal Ren'Py decoder.
+FFmpeg must already supply libx264/AAC. No packages are installed. Missing dependencies or conversion failure show a completion/error message and allow continuing with existing files. Cancellation retains completed clips and the original sources. External videos and metadata are stored in `game/video-mpv`. The PC batch tool uses the same profile and cache. Set `PM_AUTO_PREPARE_VIDEOS=0` to disable startup preparation or `PM_FFMPEG_BIN` to select an installed encoder.
 
-At each ordinary `renpy.movie_cutscene` call, the port detects the installed `mpv`, releases Ren'Py's SDL video/ALSA resources, plays the movie externally, then rebuilds the Ren'Py display and audio. MPV controls A/V synchronization. Physical controller buttons skip after an initial release, so the button that triggered a cutscene does not immediately dismiss it. System volume is not changed; movie mixer volume/mute is passed to MPV.
+At each ordinary `renpy.movie_cutscene` call, the port checks for an external player, releases Ren'Py's SDL video/ALSA resources, plays the movie externally, then rebuilds the Ren'Py display and audio. The external player controls A/V synchronization. Physical controller buttons skip after an initial release, so the button that triggered a cutscene does not immediately dismiss it. The external player receives movie volume and mute settings without changing system volume.
 
-The adapter detects modern `gpu` and older `opengl` DRM outputs and can fall back to MPV's `drm` output. Version 1.3.1 also checks compiled GPU contexts: some R36S builds provide `vo=gpu` but reject `gpu-context=drm`. Hardware decoding is disabled initially to avoid assuming unavailable Rockchip drivers. If MPV is missing or playback fails, the internal Movie path is used. Both story cutscenes and the cinema gallery use MPV (the gallery's silent music is paused and resumed). Looped cutscenes, explicit delays, calls requiring audible simultaneous music, and Movie sprites/ending credits still use Ren'Py. Looping background audio is resumed after MPV; one-shot effects are stopped during the handoff.
+The adapter detects modern `gpu` and older `opengl` DRM outputs and can fall back to MPV's `drm` output. Version 1.3.1 also checks compiled GPU contexts: some R36S builds provide `vo=gpu` but reject `gpu-context=drm`. Hardware decoding is disabled initially to avoid assuming unavailable Rockchip drivers. Both story cutscenes and the cinema gallery support external playback (the gallery's silent music is paused and resumed). Looped cutscenes, explicit delays, calls requiring audible simultaneous music, and Movie sprites/ending credits still use Ren'Py. Looping background audio is resumed after MPV; one-shot effects are stopped during the handoff.
 
-The firmware must already provide MPV. No binaries are bundled and this package does not install or modify firmware. Run **KSRE Video Check** from Ports to generate `ksre/video-diagnostics.txt` if it is missing or fails. `ksre/log.txt` records the selected path, progress, EOF/skip/failure, native Python fault traces when available, and the runtime exit status. `ksre/mpv-video.log` contains MPV's output plus flushed handoff/restoration stages from Ren'Py, so an abrupt shutdown can be distinguished from a normal movie end. `PM_VIDEO_BACKEND=renpy` in the launcher disables the new route. `PM_MPV_BIN` can point to a custom installed MPV executable.
+The port uses players installed on the firmware. Run **KSRE Video Check** from Ports to generate `ksre/video-diagnostics.txt`. See `ksre/log.txt` for the selected backend and `ksre/mpv-video.log` for both players' handoff and playback details. Look for `FFplay active` and `FFplay stopped` for clock progress and dropped frames.
 
 Validation covers conversion, IPC/error handling and repeated renderer/audio reconstruction on desktop Ren'Py 8.3.4. Working playback and the updated setup were reported on R36S. A full playthrough, every route and wider firmware compatibility remain unverified. See [research notes](docs/video-research.md) for the implementations inspected and known limits.
 
@@ -102,7 +112,7 @@ Allow roughly 300 MB of free space while preparing the videos. The first convers
 
 ## Development and packaging
 
-Run `py -3 -m unittest discover -s tests -v`. The conversion tests require FFmpeg with libx264/AAC; on Windows `py -m pip install imageio-ffmpeg` provides a compatible executable. The desktop Ren'Py 8.3.4 harness in `tests/runtime_probe.rpy` exercises startup and renderer/audio restoration with simulated MPV.
+Run `py -3 -m unittest discover -s tests -v`. The conversion tests require FFmpeg with libx264/AAC; on Windows `py -m pip install imageio-ffmpeg` provides a compatible executable. The desktop Ren'Py 8.3.4 harness in `tests/runtime_probe.rpy` exercises startup and renderer/audio restoration with simulated MPV or real FFplay (`PM_VIDEO_BACKEND=ffplay`).
 
 On Windows with Git Bash and WinRAR installed, run `py -3 scripts/build_deliveries.py <output-directory>` to create and verify clean source, KSRE installation and normal-KS contribution RARs. Use a new output directory; existing archive names are not overwritten. Game assets, runtimes, videos, saves, logs and generated Python/Ren'Py caches are excluded from the source delivery. Keep generated output outside the repository or inside the ignored `outputs` directory.
 

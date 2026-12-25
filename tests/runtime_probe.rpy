@@ -1,6 +1,7 @@
 # Developer-only harness: copy as script.rpy into an EMPTY Ren'Py 8.3.4 game
 # with 000, 004, 005 patches, portmaster-packages and a short video/probe.mkv.
-# Run with SDL_AUDIODRIVER=dummy; this simulates MPV, not its video output.
+# Copy ksre/tools alongside game. Use SDL_AUDIODRIVER=dummy.
+# The default simulates MPV. Set PM_VIDEO_BACKEND=ffplay for real FFplay.
 define config.name = "KSRE MPV lifecycle validation"
 define config.screen_width = 640
 define config.screen_height = 480
@@ -13,6 +14,14 @@ init python:
     if renpy.os.environ.get("RENPY_RENDERER") == "sw":
         config.gl2 = False
     _pm_probe_calls = 0
+    _pm_test_ffplay = renpy.os.environ.get("PM_VIDEO_BACKEND") == "ffplay"
+    def _pm_probe_ffplay(*args):
+        global _pm_probe_calls
+        outcome = _pm_real_ffplay(*args)
+        if outcome is False:
+            _pm_probe_calls += 1
+        return outcome
+
     def _pm_probe_play(*args):
         global _pm_probe_calls
         _pm_probe_calls += 1
@@ -28,11 +37,15 @@ init python:
     config.exception_handler = _pm_probe_error
 
 init 1100 python:
-    # Enable startup setup with a simulated installed player, while using the
-    # real FFmpeg converter. Disable substitutions to reproduce KSRE's UI.
-    _pm_mpv_player = "simulated-mpv"
-    _pm_mpv_outputs = [[]]
-    _pm_mpv.play = _pm_probe_play
+    _pm_real_ffplay = _pm_mpv.play_ffplay
+    if _pm_test_ffplay:
+        assert _pm_ffplay_player
+        _pm_mpv.play_ffplay = _pm_probe_ffplay
+    else:
+        _pm_ffplay_player = None
+        _pm_mpv_player = "simulated-mpv"
+        _pm_mpv_outputs = [[]]
+        _pm_mpv.play = _pm_probe_play
     config.new_substitutions = False
 
 label splashscreen:
@@ -42,9 +55,6 @@ label splashscreen:
     $ assert _pm_auto_preparer.job.done.is_set()
     $ assert _pm_auto_preparer.job.percent == 100
     $ _pm_probe_setup_job = _pm_auto_preparer.job
-    $ _pm_mpv_player = "simulated-mpv"
-    $ _pm_mpv_outputs = [[]]
-    $ _pm_mpv.play = _pm_probe_play
     $ renpy.movie_cutscene("video/probe.mkv")
     return
 
@@ -57,9 +67,6 @@ label main_menu:
     return
 
 label start:
-    $ _pm_mpv_player = "simulated-mpv"
-    $ _pm_mpv_outputs = [[]]
-    $ _pm_mpv.play = _pm_probe_play
     $ renpy.music.play("video/probe.mkv", loop=True)
     $ renpy.pause(0.2)
     $ renpy.movie_cutscene("video/probe.mkv")
@@ -76,7 +83,10 @@ label start:
     $ assert renpy.music.get_playing("music") is not None
     $ renpy.music.set_volume(1.0)
     # A failed external player must return to working internal playback.
-    $ _pm_mpv.play = lambda *args: None
+    if _pm_test_ffplay:
+        $ _pm_ffplay_player = "/bin/false"
+    else:
+        $ _pm_mpv.play = lambda *args: None
     $ renpy.movie_cutscene("video/probe.mkv")
     scene expression Solid("#882244")
     $ renpy.pause(0.2)
