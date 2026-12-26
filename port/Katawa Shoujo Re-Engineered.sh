@@ -23,6 +23,13 @@ export PM_PLAYER_LD_PRELOAD="${LD_PRELOAD:-}"
 export PM_VIDEO_BACKEND="${PM_VIDEO_BACKEND:-auto}"
 export PM_AUTO_PREPARE_VIDEOS="${PM_AUTO_PREPARE_VIDEOS:-0}"
 
+# Each startup option inherits the master switch unless explicitly set.
+export PM_KSRE_FAST_BOOT="${PM_KSRE_FAST_BOOT:-1}"
+export PM_KSRE_DEFER_TRANSLATIONS="${PM_KSRE_DEFER_TRANSLATIONS:-$PM_KSRE_FAST_BOOT}"
+export PM_KSRE_LIMIT_PRESPLASH="${PM_KSRE_LIMIT_PRESPLASH:-$PM_KSRE_FAST_BOOT}"
+export PM_KSRE_RUNTIME_CACHE="${PM_KSRE_RUNTIME_CACHE:-$PM_KSRE_FAST_BOOT}"
+export PM_KSRE_BOOT_GC="${PM_KSRE_BOOT_GC:-$PM_KSRE_FAST_BOOT}"
+
 GAMEDIR="/$directory/ports/ksre"
 export PM_PORT_DIR="$GAMEDIR"
 CONFDIR="$GAMEDIR/conf"
@@ -130,11 +137,30 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# GPTOKEYB only watches the Ren'Py executable; PortMaster launch arguments must
-# NOT be forwarded to startRENPY because it treats its first argument as a base directory.
-$GPTOKEYB "$renpydir/lib/py3-linux-aarch64/startRENPY" -c "$GAMEDIR/ksre.gptk" &
-pm_platform_helper "$renpydir/lib/py3-linux-aarch64/startRENPY"
-if "$PORTEXEC"; then
+# The mounted engine is read-only. Use its bundled interpreter to cache
+# engine imports, falling back to the normal entry point when unavailable.
+runtime_bin="$renpydir/lib/py3-linux-aarch64"
+watcher="$runtime_bin/startRENPY"
+command_line=("$PORTEXEC")
+if [[ "$PM_KSRE_RUNTIME_CACHE" == 1 ]]; then
+  helper="$GAMEDIR/tools/boot_cache.py"
+  cache="$GAMEDIR/engine-cache"
+  if [[ -x "$runtime_bin/pythonw" && -r "$renpydir/startRENPY.py" && -r "$helper" ]] &&
+     mkdir -p "$cache" && [[ -w "$cache" ]]; then
+    watcher="$runtime_bin/pythonw"
+    # The early port script adds the game packages after isolated startup.
+    unset PYTHONPATH
+    command_line=("$watcher" -I "$helper" "$renpydir/startRENPY.py" "$cache")
+    echo "[KSRE PortMaster] Engine cache: $cache"
+  else
+    echo "[KSRE PortMaster] Engine cache unavailable, using startRENPY"
+  fi
+fi
+
+# Watch the actual engine process. Never forward PortMaster arguments to Ren'Py.
+$GPTOKEYB "$watcher" -c "$GAMEDIR/ksre.gptk" &
+pm_platform_helper "$watcher"
+if "${command_line[@]}"; then
   game_status=0
 else
   game_status=$?

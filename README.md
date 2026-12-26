@@ -15,6 +15,7 @@ This repository contains only the files needed for the port. **The game itself i
 ### Working / implemented
 
 - PortMaster launcher using the `renpy_8.3.4` runtime.
+- Faster startup with deferred translations, fewer loading bar redraws, cached engine imports and shorter garbage collections.
 - R36S controls through GPTOKEYB.
 - Offline replacement for Discord Rich Presence (`pypresence`).
 - 1920×1080 game layout scaled to a 640×480 physical display instead of opening a Full HD framebuffer.
@@ -45,10 +46,27 @@ This repository contains only the files needed for the port. **The game itself i
 
 4. Launch the game. With firmware FFmpeg (libx264/AAC), all missing/outdated videos are prepared together before the splash/menu. An English “Preparing videos” screen shows overall percentage, a bar and the current file. This first setup can take several minutes. Later launches reuse the cache and playback opens no preparation dialogs. If FFmpeg is unavailable, the screen offers continuing with existing files; the optional PC tool `ksre/tools/prepare_videos_mpv.cmd` also prepares the batch. Keep `tools` installed alongside the game folder.
 
-5. Keep the included `000_portmaster_early.rpy` through `005_portmaster_mpv.rpy`, `tools` and `portmaster-packages` folders.
+5. Keep all included `*_portmaster_*.rpy` files, including `000_portmaster_boot.rpy` and `000_portmaster_early.rpy`, and the `tools` and `portmaster-packages` folders.
 6. Select **Katawa Shoujo Re-Engineered** from Ports.
 
 If it fails, check `roms/ports/ksre/log.txt` and `traceback.txt`.
+
+## Startup
+
+The standard launcher enables all four optimizations. The first launch builds a private Python cache in `ksre/engine-cache/`. Later launches reuse it. Switching to a new language may pause briefly while Ren'Py loads its scripts.
+
+If you previously installed separate Fast Boot launchers, remove the old `KSRE Fast Boot*.sh` entries and the old `ksre/game/000_portmaster_boot_*.rpy` files **and their matching `.rpyc` files** before copying the updated port. Keep the new `000_portmaster_boot.rpy` (no suffix after `boot`). The old numbered helpers and engine caches are no longer used. Leave saves, game archives and video caches in place.
+
+Set `PM_KSRE_FAST_BOOT=0` in the launcher environment to disable all four options. Each setting below inherits that switch unless set explicitly to `1` or `0`. These options are independent of `PM_PERFORMANCE_PROFILE`.
+
+| Environment variable | Effect when enabled |
+| --- | --- |
+| `PM_KSRE_DEFER_TRANSLATIONS` | Load the selected language and defer other translations until needed. |
+| `PM_KSRE_LIMIT_PRESPLASH` | Redraw the loading bar at most twice per second plus the final frame. |
+| `PM_KSRE_RUNTIME_CACHE` | Cache imported engine modules outside the read-only runtime. |
+| `PM_KSRE_BOOT_GC` | Shorten two startup garbage collections and restore normal collection before gameplay. |
+
+See [startup measurements and compatibility notes](docs/startup-research.md) for details.
 
 ## Video compatibility
 

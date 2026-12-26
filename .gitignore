@@ -1,5 +1,6 @@
 # User-supplied KSRE files
 port/ksre/game/*
+!port/ksre/game/000_portmaster_boot.rpy
 !port/ksre/game/000_portmaster_early.rpy
 !port/ksre/game/001_portmaster_display.rpy
 !port/ksre/game/002_portmaster_compat.rpy
@@ -11,6 +12,7 @@ port/ksre/game/*
 !port/ksre/game/portmaster-packages/**
 
 # Runtime files
+port/ksre/engine-cache/
 port/ksre/renpy/
 port/ksre/log.txt
 port/ksre/mpv-video.log
