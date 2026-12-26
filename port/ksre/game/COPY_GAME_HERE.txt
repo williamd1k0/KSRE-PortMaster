@@ -1,5 +1,5 @@
 Copy the contents of the official Katawa Shoujo: Re-Engineered "game" folder here.
-Do not delete the included 000-005 portmaster .rpy files or the portmaster-packages folder.
+Do not delete the included 000-006 portmaster .rpy files or the portmaster-packages folder.
 MPV videos are prepared together on the first launch when firmware FFmpeg has libx264/AAC.
 Optional PC batch preparation: ../tools/prepare_videos_mpv.cmd.
 Keep prepared game/video files as fallback; for the internal player run prepare_videos.cmd.

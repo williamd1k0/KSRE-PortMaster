@@ -17,6 +17,7 @@ This repository contains only the files needed for the port. **The game itself i
 - PortMaster launcher using the `renpy_8.3.4` runtime.
 - Faster startup with deferred translations, fewer loading bar redraws, cached engine imports and shorter garbage collections.
 - R36S controls through GPTOKEYB.
+- Three dialogue sizes in Accessibility, with a text box that grows to fit longer passages.
 - Offline replacement for Discord Rich Presence (`pypresence`).
 - 1920×1080 game layout scaled to a 640×480 physical display instead of opening a Full HD framebuffer.
 - Workaround for the `ImageDissolve` / `Expected an image, but got a general displayable` crash seen on the handheld runtime.
@@ -50,6 +51,14 @@ This repository contains only the files needed for the port. **The game itself i
 6. Select **Katawa Shoujo Re-Engineered** from Ports.
 
 If it fails, check `roms/ports/ksre/log.txt` and `traceback.txt`.
+
+## Dialogue size
+
+Open **Accessibility** from the main menu or press **Start** during play and choose **Accessibility**. Move right from the font choices to **Dialogue size** and press **A** to select **Default**, **Large** or **Extra large**. These correspond to approximately 14, 16 and 18 pixels on the R36S. The port starts at Default and remembers the selection across launches.
+
+The size applies to regular dialogue and narration. The box and speaker name move up as needed to fit additional lines. Menus, history, choices, full-page narration and simultaneous two-speaker scenes keep their original sizes. The setting works with the existing font choices. In Simplified Chinese, DejaVu Sans uses KSRE's Chinese font for characters it cannot display.
+
+To add this setting to an existing KSRE 2.0.1 port, copy [006_portmaster_dialogue.rpy](port/ksre/game/006_portmaster_dialogue.rpy) into `roms/ports/ksre/game/` while the game is closed. Keep your saves and game archives in place.
 
 ## Startup
 
@@ -131,6 +140,8 @@ Allow roughly 300 MB of free space while preparing the videos. The first convers
 ## Development and packaging
 
 Run `py -3 -m unittest discover -s tests -v`. The conversion tests require FFmpeg with libx264/AAC; on Windows `py -m pip install imageio-ffmpeg` provides a compatible executable. The desktop Ren'Py 8.3.4 harness in `tests/runtime_probe.rpy` exercises startup and renderer/audio restoration with simulated MPV or real FFplay (`PM_VIDEO_BACKEND=ffplay`).
+
+For the dialogue test, use the [desktop setup](docs/startup-research.md#verification) with a fresh temporary home and an empty game save directory. Copy [dialogue_probe.rpy](tests/dialogue_probe.rpy) into the isolated game folder in place of the startup probe. Launch once with the default environment and again with `PM_EXPECT_DIALOGUE_SIZE=54` using the same save folders. Both runs should print `DIALOGUE_PROBE passed`. The probe exercises directional navigation, persistence and wrapping in all three fonts, then exits.
 
 On Windows with Git Bash and WinRAR installed, run `py -3 scripts/build_deliveries.py <output-directory>` to create and verify clean source, KSRE installation and normal-KS contribution RARs. Use a new output directory; existing archive names are not overwritten. Game assets, runtimes, videos, saves, logs and generated Python/Ren'Py caches are excluded from the source delivery. Keep generated output outside the repository or inside the ignored `outputs` directory.
 

@@ -7,6 +7,7 @@ port/ksre/game/*
 !port/ksre/game/003_portmaster_performance.rpy
 !port/ksre/game/004_portmaster_video.rpy
 !port/ksre/game/005_portmaster_mpv.rpy
+!port/ksre/game/006_portmaster_dialogue.rpy
 !port/ksre/game/COPY_GAME_HERE.txt
 !port/ksre/game/portmaster-packages/
 !port/ksre/game/portmaster-packages/**
